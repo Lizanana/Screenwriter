@@ -14,3 +14,22 @@ body.dark .card { background: #2a2f3a; color: #e6e3dc; }
 .card .acts button { border: 1px solid var(--line); background: var(--panel-2); border-radius: 5px; padding: 3px 9px; cursor: pointer; }
 .cardsec { grid-column: 1 / -1; font-weight: 700; font-size: 12px; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
 @media print { .pgbreak, #btnMode { display: none !important; } }
+
+/* Batch 2: reports, goals, comments, revisions */
+.rtabs { display: flex; border-bottom: 1px solid var(--line); margin: -14px -16px 12px; }
+.rtabs .tab { flex: 1; }
+.rpane { display: none; } .rpane.on { display: block; }
+.bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; margin: 4px 0 12px; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.rtable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rtable th, .rtable td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+.rtable th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.rrow { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.rrow input[type=number] { width: 90px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--editor-bg); }
+.cmt { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+.cmt span { flex: 1; } .cmt small { display: block; color: var(--muted); }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid #0006; vertical-align: -1px; margin-right: 4px; }
+.script .rev { position: relative; box-shadow: -6px 0 0 var(--rc, #4a90e2); }
+.script .rev::after { content: "*"; position: absolute; right: -0.6in; top: 0; color: #000; }
+.stgoal { cursor: pointer; }
+@media print { .script .rev { box-shadow: none; } }
