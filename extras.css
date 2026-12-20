@@ -44,3 +44,29 @@ body.dark .card { background: #2a2f3a; color: #e6e3dc; }
 #tr .vrow select { max-width: 60%; }
 .script .tr-now { background: #cfe6ff !important; box-shadow: -4px 0 0 #cfe6ff, 4px 0 0 #cfe6ff; }
 @media print { #tr { display: none !important; } }
+
+/* Batch 5: Writer Duet-style layout */
+.topbar > :not(.keep) { display: none !important; }
+.topbar { flex-wrap: nowrap; }
+.topbar .script-title { flex: 1; text-align: left; min-width: 0; }
+.toolbar { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.toolbar::-webkit-scrollbar { display: none; }
+.toolbar > * { flex: none; }
+#swDim { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 60; }
+#swDrawer { position: fixed; top: 0; bottom: 0; left: 0; width: min(340px, 88vw); z-index: 61; display: flex; background: #31465a; color: #eaf0f5; box-shadow: 8px 0 30px rgba(0,0,0,.4); }
+#swDrawer[hidden], #swDim[hidden] { display: none !important; }
+#swDrawer .rail { width: 66px; background: #22303d; display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 4px; flex: none; overflow-y: auto; }
+#swDrawer .rail button { background: none; border: 0; color: #c5d0da; width: 100%; padding: 10px 2px; cursor: pointer; font-size: 10.5px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+#swDrawer .rail button b { font-size: 22px; font-weight: 400; line-height: 1; }
+#swDrawer .rail button:hover, #swDrawer .rail button:focus-visible { background: #31465a; color: #fff; outline: none; }
+#swDrawer .mpane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#swDrawer .mhead { padding: 16px 16px 8px; font-weight: 700; }
+#swDrawer input { margin: 0 16px 8px; padding: 10px 2px; background: transparent; border: 0; border-bottom: 2px solid #aab8c5; color: #fff; font-size: 15px; outline: none; }
+#swDrawer input::placeholder { color: #9fb0bf; }
+#swList { overflow-y: auto; flex: 1; padding-bottom: 20px; }
+#swList button { display: flex; width: 100%; align-items: center; justify-content: space-between; text-align: left; background: none; border: 0; color: #eaf0f5; padding: 14px 16px; font-size: 15px; cursor: pointer; gap: 8px; }
+#swList button:hover, #swList button:focus-visible { background: #3d556b; outline: none; }
+#swList button.back { background: #2a3b4b; font-weight: 600; justify-content: flex-start; }
+#swList button small { color: #9fb0bf; font-size: 11px; display: block; }
+#swList .ck { color: #fff; font-weight: 700; }
+#swList .none { padding: 16px; color: #9fb0bf; }

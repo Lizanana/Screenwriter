@@ -411,3 +411,106 @@
   });
   if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = function () { if (!$('#trVoiceList').hidden) drawVoices(); };
 })();
+
+/* ===== Batch 5: Writer Duet-style menu drawer ===== */
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var topbar = $('.topbar'), editor = $('#editor'), app = $('#app');
+  function toast(m) { var t = $('#toast'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 2500); }
+  function tb(text) {
+    return Array.prototype.filter.call(topbar.querySelectorAll('button'), function (b) { return b.textContent.trim() === text; })[0];
+  }
+  function click(sel) { return function () { var e = typeof sel === 'string' && sel.indexOf('text:') === 0 ? tb(sel.slice(5)) : $(sel); if (e) e.click(); }; }
+  function rep(tab) { return function () { tb('Reports').click(); setTimeout(function () { var t = $('#dlgReports [data-r="' + tab + '"]'); if (t) t.click(); }, 30); }; }
+  function exp(k) { return click('[data-export="' + k + '"]'); }
+  function ins(k) { return click('.toolbar [data-insert="' + k + '"]'); }
+  function wrap(k) { return click('.toolbar [data-wrap="' + k + '"]'); }
+  function pressed(id) { return function () { return $(id).getAttribute('aria-pressed') === 'true'; }; }
+  function edit(cmd) { return function () { editor.focus(); document.execCommand(cmd); }; }
+  function sidebar(tab) { return function () { app.classList.add('nav-open'); var t = $('.tab[data-tab="' + tab + '"]'); if (t) t.click(); }; }
+  var dark = function () { return document.body.classList.contains('dark'); };
+  var textSize = [['Larger text', click('#btnBigger')], ['Smaller text', click('#btnSmaller')]];
+
+  function find() {
+    var q = prompt('Find:'); if (!q) return;
+    var v = editor.value.toLowerCase(), s = q.toLowerCase(), i = v.indexOf(s, editor.selectionEnd);
+    if (i < 0) i = v.indexOf(s);
+    if (i < 0) { toast('Not found'); return; }
+    editor.focus(); editor.setSelectionRange(i, i + q.length);
+    var ln = editor.value.slice(0, i).split('\n').length, tot = editor.value.split('\n').length;
+    editor.scrollTop = Math.max(0, ln / tot * editor.scrollHeight - editor.clientHeight / 3);
+  }
+
+  var MENU = [
+    ['File', [['New Script', click('text:+ New')], ['Open Script…', click('#scriptTitle')], ['Snapshots…', click('#btnSnap')], ['Import…', click('#btnImport')],
+      ['Export…', [['PDF / Print script…', exp('print')], ['Print title page…', exp('print-title')], ['Fountain (.fountain)', exp('fountain')], ['Final Draft (.fdx)', exp('fdx')], ['Plain text (.txt)', exp('txt')]]],
+      ['Quick Export (PDF)', exp('print')], ['Backup all scripts (.json)', exp('backup')]]],
+    ['Edit', [['Undo', edit('undo')], ['Redo', edit('redo')], ['Find…', find], ['Go To Scene…', sidebar('scenes')],
+      ['Insert', [['Scene Heading', ins('scene')], ['Character', ins('character')], ['Parenthetical', ins('paren')], ['Transition', ins('transition')], ['Note / Comment', ins('note')]]]]],
+    ['Format', [['Bold', wrap('**')], ['Italic', wrap('*')], ['Underline', wrap('_')], ['Next Line Type', click('#btnMode')], ['Text Size', textSize]]],
+    ['View', [['Preview', click('#btnPreview'), pressed('#btnPreview')], ['Card View', click('text:Cards')], ['Show Outline', click('#btnOutline'), pressed('#btnOutline')],
+      ['Show Notes', click('#btnNotes'), pressed('#btnNotes')], ['Dark Mode', click('#btnDark'), dark], ['Focus Mode', click('#btnFocus')], ['Text Size', textSize]]],
+    ['Tools', [['Read Aloud', click('text:Read')], ['Rename Character…', function () { sidebar('cast')(); toast('Tap the rename icon next to a name'); }], ['Word Count', rep('goals')], ['Comments', rep('cmts')], ['Scenes List', sidebar('scenes')]]],
+    ['Reports', [['Goals', rep('goals')], ['Character Report', rep('chars')], ['Location Report', rep('places')], ['Comments', rep('cmts')]]],
+    ['Revisions', [['Lock Draft…', rep('revs')], ['Revision Marks', rep('revs')]]],
+    ['Customize', [['Dark Mode', click('#btnDark'), dark], ['Text Size', textSize]]],
+    ['Help', [['Help & Shortcuts', click('#btnHelp')]]]
+  ];
+
+  /* drawer */
+  var dim = document.createElement('div'); dim.id = 'swDim'; dim.hidden = true;
+  var dr = document.createElement('aside'); dr.id = 'swDrawer'; dr.hidden = true; dr.setAttribute('aria-label', 'Menu');
+  dr.innerHTML = '<nav class="rail"><button data-r="proj"><b>🗂</b>Project</button><button data-r="cards"><b>▦</b>Cards</button><button data-r="cmts"><b>💬</b>Comments</button><button data-r="goals"><b>📈</b>Goals</button><button data-r="help"><b>?</b>Help</button></nav>' +
+    '<div class="mpane"><div class="mhead">Menu</div><input id="swSearch" type="search" placeholder="Search menu" aria-label="Search menu"><div id="swList"></div></div>';
+  document.body.appendChild(dim); document.body.appendChild(dr);
+  var stack = [], list = $('#swList'), search = $('#swSearch');
+  function open() { stack = [{ t: 'Menu', items: MENU }]; search.value = ''; render(); dim.hidden = dr.hidden = false; }
+  function close() { dim.hidden = dr.hidden = true; }
+  function flat(items, path, out) {
+    items.forEach(function (it) { if (Array.isArray(it[1]) ) flat(it[1], path.concat(it[0]), out); else out.push({ label: it[0], path: path.join(' › '), fn: it[1], chk: it[2] }); });
+    return out;
+  }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  var rows = [];
+  function render() {
+    var q = search.value.trim().toLowerCase(), h = ''; rows = [];
+    if (q) {
+      rows = flat(MENU, [], []).filter(function (x) { return (x.path + ' ' + x.label).toLowerCase().indexOf(q) >= 0; });
+      h = rows.map(function (x, i) { return '<button data-i="' + i + '"><span>' + esc(x.label) + (x.path ? '<small>' + esc(x.path) + '</small>' : '') + '</span></button>'; }).join('') || '<div class="none">Nothing found</div>';
+    } else {
+      var top = stack[stack.length - 1];
+      if (stack.length > 1) h += '<button class="back" data-back="1">‹&nbsp; ' + esc(top.t) + '</button>';
+      top.items.forEach(function (it, i) {
+        var sub = Array.isArray(it[1]), on = it[2] && it[2]();
+        rows.push(it);
+        h += '<button data-i="' + i + '"><span>' + esc(it[0]) + '</span>' + (sub ? '<span>›</span>' : on ? '<span class="ck">✓</span>' : '') + '</button>';
+      });
+    }
+    list.innerHTML = h;
+  }
+  list.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-back')) { stack.pop(); render(); return; }
+    var it = rows[+b.getAttribute('data-i')]; if (!it) return;
+    var fn = it.fn || it[1];
+    if (Array.isArray(fn)) { search.value = ''; stack.push({ t: it[0], items: fn }); render(); return; }
+    close(); setTimeout(fn, 60);
+  });
+  search.addEventListener('input', render);
+  dim.addEventListener('click', close);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !dr.hidden) close(); });
+  var RAIL = { proj: click('#scriptTitle'), cards: click('text:Cards'), cmts: rep('cmts'), goals: rep('goals'), help: click('#btnHelp') };
+  dr.querySelector('.rail').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { close(); setTimeout(RAIL[b.getAttribute('data-r')], 60); } });
+
+  /* slim top bar: Menu | title | Scenes, Preview, Undo */
+  function mk(id, txt, title, fn) { var b = document.createElement('button'); b.id = id; b.className = 'btn keep'; b.textContent = txt; b.title = title; b.setAttribute('aria-label', title); b.addEventListener('click', fn); return b; }
+  var menuBtn = mk('swMenuBtn', '☰ Menu', 'Open menu', open);
+  topbar.insertBefore(menuBtn, topbar.firstChild);
+  $('#scriptTitle').classList.add('keep');
+  Array.prototype.forEach.call(topbar.querySelectorAll('.spacer'), function (s) { s.classList.add('keep'); });
+  topbar.appendChild(mk('swScenes', 'Scenes', 'Show scene list', function () { app.classList.toggle('nav-open'); }));
+  topbar.appendChild(mk('swPrev', 'Preview', 'Switch between editor and preview', click('#btnPreview')));
+  topbar.appendChild(mk('swUndo', '↶', 'Undo', edit('undo')));
+  ['swUndo'].forEach(function (id) { $('#' + id).addEventListener('mousedown', function (e) { e.preventDefault(); }); });
+})();
