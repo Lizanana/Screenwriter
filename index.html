@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Screenwriter</title>
+  <meta name="description" content="A personal, offline-friendly screenplay editor using the Fountain format.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23232a36'/%3E%3Cpath d='M9 8h14v2H9zm0 5h14v2H9zm0 5h9v2H9z' fill='%23f2c14e'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#232a36">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="extras.css">
+</head>
+<body>
+<div id="app" class="app preview-on">
+
+  <header class="topbar">
+    <button id="btnSidebar" class="icon-btn only-narrow" title="Toggle navigator" aria-label="Toggle navigator">☰</button>
+    <div class="brand">Screenwriter</div>
+    <button id="scriptTitle" class="script-title" title="Open script library">Untitled</button>
+    <div class="spacer"></div>
+
+    <div class="group" role="group" aria-label="Text size">
+      <button id="btnSmaller" class="btn small" title="Smaller text">A−</button>
+      <button id="btnBigger" class="btn small" title="Larger text">A+</button>
+    </div>
+    <button id="btnPreview" class="btn toggle" aria-pressed="true" title="Show or hide the formatted preview">Preview</button>
+    <button id="btnOutline" class="btn toggle" aria-pressed="false" title="Show sections and synopsis lines in preview">Outline</button>
+    <button id="btnNotes" class="btn toggle" aria-pressed="false" title="Show [[notes]] in preview">Notes</button>
+    <button id="btnFocus" class="btn" title="Distraction-free writing (Esc to leave)">Focus</button>
+    <button id="btnDark" class="btn" title="Toggle dark mode">Dark</button>
+    <button id="btnSnap" class="btn" title="Snapshots (version history)">Snapshots</button>
+    <button id="btnImport" class="btn" title="Import .fountain, .fdx, .txt or a backup .json">Import</button>
+    <details id="exportMenu" class="menu">
+      <summary class="btn primary">Export ▾</summary>
+      <div class="menu-list">
+        <button data-export="print">PDF / Print script…</button>
+        <button data-export="print-title">PDF / Print title page…</button>
+        <button data-export="fountain">Fountain (.fountain)</button>
+        <button data-export="fdx">Final Draft (.fdx)</button>
+        <button data-export="txt">Plain text (.txt)</button>
+        <hr>
+        <button data-export="backup">Backup all scripts (.json)</button>
+      </div>
+    </details>
+    <button id="btnHelp" class="icon-btn" title="Help and shortcuts" aria-label="Help">?</button>
+    <input id="fileInput" type="file" accept=".fountain,.txt,.md,.fdx,.json,text/plain" multiple hidden>
+  </header>
+
+  <div class="workspace">
+    <aside id="sidebar" class="sidebar">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="scenes" role="tab">Scenes</button>
+        <button class="tab" data-tab="cast" role="tab">Cast</button>
+        <button class="tab" data-tab="places" role="tab">Places</button>
+      </div>
+      <div id="panel-scenes" class="panel active"></div>
+      <div id="panel-cast" class="panel"></div>
+      <div id="panel-places" class="panel"></div>
+    </aside>
+
+    <section class="editor-pane">
+      <div class="toolbar" role="toolbar" aria-label="Insert element">
+        <button data-insert="scene" title="Scene heading (Alt+1). Press again to cycle INT./EXT.">Scene</button>
+        <button data-insert="character" title="Character cue (Alt+2)">Character</button>
+        <button data-insert="paren" title="Parenthetical (Alt+3)">(Paren)</button>
+        <button data-insert="transition" title="Transition (Alt+4)">Transition</button>
+        <button data-insert="note" title="Note (Alt+5)">[[Note]]</button>
+        <span class="sep"></span>
+        <button data-wrap="**" title="Bold (Ctrl/Cmd+B)"><b>B</b></button>
+        <button data-wrap="*" title="Italic (Ctrl/Cmd+I)"><i>I</i></button>
+        <button data-wrap="_" title="Underline (Ctrl/Cmd+U)"><u>U</u></button>
+      </div>
+      <textarea id="editor" spellcheck="true" autocapitalize="sentences" aria-label="Screenplay text in Fountain format" placeholder="Start writing…"></textarea>
+      <div id="mirror" class="mirror" aria-hidden="true"></div>
+    </section>
+
+    <section id="previewPane" class="preview-pane" aria-label="Formatted preview">
+      <div id="preview" class="preview"></div>
+    </section>
+  </div>
+
+  <footer class="statusbar">
+    <span id="stScenes">0 scenes</span>
+    <span id="stWords">0 words</span>
+    <span id="stPages">≈ 0 pages</span>
+    <span id="stLine">Ln 1</span>
+    <span class="spacer"></span>
+    <span id="stBackup" title="Scripts live in this browser only. Export regularly.">Backup: never</span>
+    <span id="stSaved">Saved</span>
+  </footer>
+</div>
+
+<button id="exitFocus" class="exit-focus" hidden>Exit focus (Esc)</button>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<dialog id="dlgLibrary">
+  <form method="dialog" class="dlg-head"><h2>Your scripts</h2><button class="icon-btn" aria-label="Close">✕</button></form>
+  <div class="dlg-body">
+    <div class="dlg-actions"><button id="btnNew" class="btn primary">+ New script</button></div>
+    <ul id="libList" class="list"></ul>
+  </div>
+</dialog>
+
+<dialog id="dlgSnap">
+  <form method="dialog" class="dlg-head"><h2>Snapshots</h2><button class="icon-btn" aria-label="Close">✕</button></form>
+  <div class="dlg-body">
+    <p class="muted">A snapshot is a saved copy of this script you can restore later. Restoring never loses your current text; it saves it as a snapshot first.</p>
+    <div class="dlg-actions">
+      <input id="snapLabel" type="text" placeholder="Label (optional), e.g. Before rewrite" maxlength="60">
+      <button id="btnSnapSave" class="btn primary">Save snapshot</button>
+    </div>
+    <ul id="snapList" class="list"></ul>
+  </div>
+</dialog>
+
+<dialog id="dlgHelp">
+  <form method="dialog" class="dlg-head"><h2>Help</h2><button class="icon-btn" aria-label="Close">✕</button></form>
+  <div class="dlg-body help">
+    <h3>How it works</h3>
+    <p>You write in plain text using the <a href="https://fountain.io/syntax" target="_blank" rel="noopener">Fountain</a> format. The preview on the right shows it as a screenplay. Everything saves automatically in this browser. Use <b>Export</b> to keep copies elsewhere.</p>
+    <h3>Writing rules</h3>
+    <table>
+      <tr><td><code>INT. KITCHEN - DAY</code></td><td>Scene heading (starts with INT. / EXT. / I/E). Force one with a leading <code>.</code></td></tr>
+      <tr><td>Plain paragraph</td><td>Action</td></tr>
+      <tr><td><code>JOHN</code> then next line text</td><td>Character cue + dialogue (ALL CAPS name, no blank line after). Force with <code>@</code></td></tr>
+      <tr><td><code>(quietly)</code></td><td>Parenthetical inside dialogue</td></tr>
+      <tr><td><code>CUT TO:</code> or <code>&gt; FADE OUT.</code></td><td>Transition</td></tr>
+      <tr><td><code>&gt;THE END&lt;</code></td><td>Centered text</td></tr>
+      <tr><td><code># Act One</code> / <code>= summary</code></td><td>Section / synopsis (shown with Outline on)</td></tr>
+      <tr><td><code>[[a note]]</code></td><td>Note to self (hidden in print)</td></tr>
+      <tr><td><code>===</code></td><td>Page break</td></tr>
+      <tr><td><code>**bold** *italic* _underline_</code></td><td>Emphasis</td></tr>
+      <tr><td><code>INT. LAB - DAY #12A#</code></td><td>Custom scene number</td></tr>
+    </table>
+    <p>Start the file with <code>Title:</code>, <code>Credit:</code>, <code>Author:</code>, <code>Contact:</code> lines and a blank line to make a title page.</p>
+    <h3>Shortcuts</h3>
+    <table>
+      <tr><td><kbd>Tab</kbd></td><td>Autocomplete a character name or location (press again to cycle)</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>5</kbd></td><td>Scene, Character, Parenthetical, Transition, Note</td></tr>
+      <tr><td><kbd>Ctrl/Cmd</kbd>+<kbd>B</kbd> <kbd>I</kbd> <kbd>U</kbd></td><td>Bold, italic, underline</td></tr>
+      <tr><td><kbd>Ctrl/Cmd</kbd>+<kbd>S</kbd></td><td>Download a .fountain copy</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Leave focus mode</td></tr>
+    </table>
+    <p class="muted">Click any line in the preview to jump to it in the editor. Use the ▲ ▼ buttons in the Scenes list to reorder scenes.</p>
+  </div>
+</dialog>
+
+<script src="fountain.js"></script>
+<script src="app.js"></script>
+<script src="extras.js"></script>
+</body>
+</html>

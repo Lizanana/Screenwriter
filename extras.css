@@ -1,0 +1,16 @@
+/* Batch 1 add-ons: page breaks, mode button, index cards */
+.preview .script { position: relative; }
+.pgbreak { position: relative; }
+.pgbreak::after { content: ""; position: absolute; left: -1.5in; right: -1in; bottom: 96px; border-top: 1px dashed #9a9a9a; }
+.pgbreak b { position: absolute; right: 0; bottom: 46px; font-weight: 400; }
+.toolbar #btnMode { background: var(--sel); border-color: var(--accent); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.card { background: #fffdf5; color: #23262d; border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-height: 130px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+body.dark .card { background: #2a2f3a; color: #e6e3dc; }
+.card .h { font: 700 12px var(--mono); text-transform: uppercase; cursor: pointer; }
+.card .h i { font-style: normal; color: var(--accent); margin-right: 4px; }
+.card p { margin: 0; font-size: 12px; line-height: 1.35; flex: 1; color: inherit; opacity: .8; }
+.card .acts { display: flex; justify-content: space-between; align-items: center; font-size: 11px; opacity: .9; }
+.card .acts button { border: 1px solid var(--line); background: var(--panel-2); border-radius: 5px; padding: 3px 9px; cursor: pointer; }
+.cardsec { grid-column: 1 / -1; font-weight: 700; font-size: 12px; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+@media print { .pgbreak, #btnMode { display: none !important; } }
