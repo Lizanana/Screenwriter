@@ -269,7 +269,10 @@
             i++;
           }
           block.push('</div>');
-          out.push(block.join(''));
+          var bh = block.join('');
+          if (e.dual && out.length && out[out.length - 1].indexOf('<div class="dialogue-block"') === 0) {
+            out.push('<div class="dual-row">' + out.pop() + bh + '</div>');
+          } else out.push(bh);
           break;
         default: i++;
       }
