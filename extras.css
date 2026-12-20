@@ -70,3 +70,22 @@ body.dark .card { background: #2a2f3a; color: #e6e3dc; }
 #swList button small { color: #9fb0bf; font-size: 11px; display: block; }
 #swList .ck { color: #fff; font-weight: 700; }
 #swList .none { padding: 16px; color: #9fb0bf; }
+
+/* Batch 6: dual dialogue, views, print extras */
+.script .dual-row { display: flex; gap: .2in; margin-bottom: 12pt; }
+.script .dual-row .dialogue-block { flex: 1; min-width: 0; margin-bottom: 0; }
+.script .dual-row .character { margin-left: .8in; }
+.script .dual-row .dialogue, .script .dual-row .lyric { margin-left: 0; width: auto; }
+.script .dual-row .parenthetical { margin-left: .4in; width: auto; }
+.no-sn .script .sn { display: none; }
+.no-pb .pgbreak { display: none; }
+.no-pc #stPages { display: none; }
+#swWm { display: none; }
+@media print { #swWm { display: block; position: fixed; top: 40%; left: 0; right: 0; text-align: center; font: 72pt "Courier New", monospace; color: rgba(0,0,0,.09); transform: rotate(-30deg); z-index: 9999; } }
+
+/* Batch 4: cloud sync */
+#dlgCloud input[type=text], #dlgCloud input[type=email], #dlgCloud input[type=password] { width: 100%; padding: 9px; margin: 3px 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--editor-bg); }
+#dlgCloud label { font-size: 12px; color: var(--muted); }
+#dlgCloud .msg { padding: 8px 10px; border-radius: 8px; background: var(--sel); margin: 8px 0; font-size: 13px; }
+#dlgCloud .msg.err { color: var(--danger); }
+#swCloud { cursor: pointer; }

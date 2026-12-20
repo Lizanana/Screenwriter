@@ -458,6 +458,8 @@
     ['Help', [['Help & Shortcuts', click('#btnHelp')]]]
   ];
 
+  window.SWMENU = MENU;
+
   /* drawer */
   var dim = document.createElement('div'); dim.id = 'swDim'; dim.hidden = true;
   var dr = document.createElement('aside'); dr.id = 'swDrawer'; dr.hidden = true; dr.setAttribute('aria-label', 'Menu');
@@ -513,4 +515,342 @@
   topbar.appendChild(mk('swPrev', 'Preview', 'Switch between editor and preview', click('#btnPreview')));
   topbar.appendChild(mk('swUndo', '↶', 'Undo', edit('undo')));
   ['swUndo'].forEach(function (id) { $('#' + id).addEventListener('mousedown', function (e) { e.preventDefault(); }); });
+})();
+
+/* ===== Batch 6: more Writer Duet elements and tools ===== */
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var editor = $('#editor'), M = window.SWMENU;
+  function toast(m) { var t = $('#toast'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 2800); }
+  function get(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function L() { var v = editor.value, p = editor.selectionStart, s = v.lastIndexOf('\n', p - 1) + 1, e = v.indexOf('\n', p); if (e < 0) e = v.length; return { v: v, s: s, e: e, t: v.slice(s, e), ln: v.slice(0, s).split('\n').length - 1 }; }
+  function put(a, b, t, c) {
+    editor.focus({ preventScroll: true }); editor.setSelectionRange(a, b);
+    var ok = false; try { ok = document.execCommand('insertText', false, t); } catch (e) {}
+    if (!ok) { editor.setRangeText(t, a, b, 'end'); editor.dispatchEvent(new Event('input', { bubbles: true })); }
+    editor.setSelectionRange(c, c);
+  }
+  function strip(t) { return t.replace(/^\s*[@.!>~#=]+\s*/, '').replace(/\s*<\s*$/, '').replace(/\s*\^\s*$/, '').trim(); }
+
+  /* element conversion */
+  function conv(type) {
+    return function () {
+      var l = L(), t = strip(l.t), o;
+      if (type === 'action') o = (/[A-Z]/.test(t) && !/[a-z]/.test(t) ? '!' : '') + t;
+      else if (type === 'shot') o = '!' + (t || 'ANGLE ON ').toUpperCase();
+      else if (type === 'lyrics') o = '~' + t;
+      else if (type === 'center') o = '> ' + t + ' <';
+      else if (type === 'outline') o = '# ' + t;
+      else if (type === 'sequence') o = '## ' + t;
+      else { // dialogue: attach to the cue above
+        if (l.s >= 2 && l.v.charAt(l.s - 1) === '\n' && l.v.charAt(l.s - 2) === '\n') { put(l.s - 1, l.e, t, l.s - 1 + t.length); return; }
+        o = t;
+      }
+      put(l.s, l.e, o, l.s + o.length);
+    };
+  }
+  var NUM = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT'];
+  function acts(v) { return (v.match(/^#\s*ACT\b/gim) || []).length; }
+  function newAct() { var l = L(), n = acts(l.v), t = (l.t.trim() ? '\n\n' : '') + (n ? '===\n\n' : '') + '# ACT ' + (NUM[n] || n + 1) + '\n\n'; put(l.e, l.e, t, l.e + t.length); }
+  function endAct() { var l = L(), n = Math.max(acts(l.v), 1), t = (l.t.trim() ? '\n\n' : '') + '>END OF ACT ' + (NUM[n - 1] || n) + '<\n\n'; put(l.e, l.e, t, l.e + t.length); }
+  function dual(on) {
+    return function () {
+      var l = L(), c = Fountain.parse(l.v).elements.filter(function (e) { return e.type === 'character' && e.line <= l.ln; }).pop();
+      if (!c) { toast('Put the cursor inside a character\'s dialogue first'); return; }
+      var lines = l.v.split('\n'), s = 0, i; for (i = 0; i < c.line; i++) s += lines[i].length + 1;
+      var old = lines[c.line], nt = old.replace(/\s*\^\s*$/, '') + (on ? ' ^' : ''), pos = editor.selectionStart + nt.length - old.length;
+      put(s, s + old.length, nt, Math.max(s, pos));
+      toast(on ? 'This speaker now shares the screen with the previous one' : 'Dual dialogue removed');
+    };
+  }
+
+  /* scene tools */
+  function sceneAt(l) { var sc = Fountain.parse(l.v).scenes, idx = -1; sc.forEach(function (s, i) { if (s.line <= l.ln) idx = i; }); return idx >= 0 && sc[idx].kind === 'scene' ? { sc: sc, i: idx } : null; }
+  function omit() {
+    var l = L(), r = sceneAt(l); if (!r) { toast('Put the cursor inside a scene'); return; }
+    var lines = l.v.split('\n'), a = r.sc[r.i].line, b = (r.i + 1 < r.sc.length ? r.sc[r.i + 1].line : lines.length) - 1;
+    while (b > a && !lines[b].trim()) b--;
+    lines[a] = '/*OMIT\n' + lines[a]; lines[b] = lines[b] + '\nOMIT*/';
+    put(0, l.v.length, lines.join('\n'), 0); toast('Scene omitted. Use Revive Omitted to bring it back.');
+  }
+  function revive() { var v = editor.value, n = v.replace(/\/\*OMIT\n/g, '').replace(/\nOMIT\*\//g, ''); if (n === v) { toast('Nothing omitted'); return; } put(0, v.length, n, 0); toast('Omitted scenes revived'); }
+  function separate() {
+    var l = L(), r = sceneAt(l); if (!r) { toast('Put the cursor inside a scene'); return; }
+    var lines = l.v.split('\n'), a = r.sc[r.i].line, s = 0, i; for (i = 0; i < a; i++) s += lines[i].length + 1;
+    if (/^===/.test(lines[a - 2] || '') || /^===/.test(lines[a - 1] || '')) { toast('Already starts a new page'); return; }
+    put(s, s, '===\n\n', s + 4); toast('Scene now starts on a new page');
+  }
+
+  /* views and print options */
+  var vw = get('sw.view', { sn: true, pb: true, pc: true, tw: false });
+  function applyView() { var c = document.body.classList; c.toggle('no-sn', !vw.sn); c.toggle('no-pb', !vw.pb); c.toggle('no-pc', !vw.pc); }
+  applyView();
+  function flip(k) { return function () { vw[k] = !vw[k]; save('sw.view', vw); applyView(); }; }
+  function chk(k) { return function () { return vw[k]; }; }
+  var mir = document.createElement('div'); document.body.appendChild(mir);
+  function center() {
+    if (!vw.tw) return; var cs = getComputedStyle(editor);
+    mir.style.cssText = 'position:fixed;left:-9999px;top:0;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;tab-size:4;width:' + editor.clientWidth + 'px;font:' + cs.font + ';padding:' + cs.padding + ';line-height:' + cs.lineHeight;
+    mir.textContent = editor.value.slice(0, editor.selectionStart);
+    var sp = document.createElement('span'); sp.textContent = '|'; mir.appendChild(sp);
+    editor.scrollTop = sp.offsetTop - editor.clientHeight / 2;
+  }
+  ['input', 'keyup', 'click'].forEach(function (ev) { editor.addEventListener(ev, function () { requestAnimationFrame(center); }); });
+
+  var hf = get('sw.hf', { h: '', f: '', w: '' }), hs = document.createElement('style'), wm = document.createElement('div');
+  wm.id = 'swWm'; document.head.appendChild(hs); document.body.appendChild(wm);
+  function q(s) { return String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, ' '); }
+  function applyHF() {
+    var f = 'font:11pt "Courier New",monospace;';
+    hs.textContent = '@page{' + (hf.h ? '@top-left{content:"' + q(hf.h) + '";' + f + 'margin-top:.5in}' : '') + (hf.f ? '@bottom-center{content:"' + q(hf.f) + '";' + f + '}' : '') + '}';
+    wm.textContent = hf.w;
+  }
+  applyHF();
+  function headers() {
+    var h = prompt('Header, printed top-left on every page (leave empty for none):', hf.h); if (h === null) return;
+    var f = prompt('Footer, printed bottom-center on every page (leave empty for none):', hf.f); if (f === null) return;
+    hf.h = h; hf.f = f; save('sw.hf', hf); applyHF(); toast('Saved. Applies when you print to PDF.');
+  }
+  function watermark() { var w = prompt('Watermark text for printed pages (e.g. CONFIDENTIAL). Leave empty for none:', hf.w); if (w === null) return; hf.w = w; save('sw.hf', hf); applyHF(); toast('Saved. Applies when you print to PDF.'); }
+
+  /* lines and projects */
+  function mv(dir) {
+    var v = editor.value, a = v.lastIndexOf('\n', editor.selectionStart - 1) + 1, e0 = editor.selectionEnd;
+    var b = v.indexOf('\n', e0 > a && v.charAt(e0 - 1) === '\n' ? e0 - 1 : e0); if (b < 0) b = v.length;
+    var lines = v.split('\n'), la = v.slice(0, a).split('\n').length - 1, lb = v.slice(0, b).split('\n').length - 1, m;
+    if (dir < 0) { if (la === 0) return; m = lines.splice(la - 1, 1)[0]; lines.splice(lb, 0, m); }
+    else { if (lb >= lines.length - 1) return; m = lines.splice(lb + 1, 1)[0]; lines.splice(la, 0, m); }
+    var ns = 0, ne, k; for (k = 0; k < la + dir; k++) ns += lines[k].length + 1;
+    ne = ns; for (k = la + dir; k <= lb + dir; k++) ne += lines[k].length + (k < lb + dir ? 1 : 0);
+    put(0, v.length, lines.join('\n'), ns); editor.setSelectionRange(ns, ne);
+  }
+  function renameProject() {
+    var t = prompt('Script title:'); if (!t) return; var v = editor.value, n;
+    if (/^\s*title\s*:/i.test(v)) n = v.replace(/^(\s*title\s*:).*$/im, function (m, a) { return a + ' ' + t; });
+    else if (/^\s*(credit|author|authors|source|notes|draft date|date|contact|copyright)\s*:/i.test(v)) n = 'Title: ' + t + '\n' + v;
+    else n = 'Title: ' + t + '\n\n' + v;
+    put(0, v.length, n, 0);
+  }
+  function duplicate() { var txt = editor.value; $('#btnNew').click(); setTimeout(function () { put(0, editor.value.length, txt, 0); toast('Duplicated into a new script'); }, 350); }
+  function renameChar() {
+    var n = prompt('Rename which character? Type the current name:'); if (!n) return; n = n.trim().toUpperCase();
+    var row = Array.prototype.filter.call(document.querySelectorAll('#panel-cast .cast-row'), function (r) { var b = r.querySelector('.name'); return b && b.textContent.trim().toUpperCase() === n; })[0];
+    if (!row) { toast('No character named ' + n); return; }
+    row.querySelector('.ren').click();
+  }
+
+  /* toolbar buttons */
+  var tb = $('.toolbar'), sep = tb.querySelector('.sep');
+  [['Action', 'action'], ['Dialogue', 'dialogue'], ['Shot', 'shot'], ['Lyrics', 'lyrics'], ['Text', 'center'], ['Outline', 'outline'], ['Sequence', 'sequence']].forEach(function (x) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = x[0]; b.title = x[0];
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); }); b.addEventListener('click', conv(x[1])); tb.insertBefore(b, sep);
+  });
+  [['New Act', newAct], ['End Act', endAct], ['Dual', dual(true)]].forEach(function (x) {
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = x[0]; b.title = x[0];
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); }); b.addEventListener('click', x[1]); tb.insertBefore(b, sep);
+  });
+
+  /* menu additions */
+  function sub(n) { return M.filter(function (x) { return x[0] === n; })[0][1]; }
+  var types = [['Action', conv('action')], ['Dialogue', conv('dialogue')], ['Shot', conv('shot')], ['Lyrics', conv('lyrics')], ['Text (centered)', conv('center')], ['Outline Heading', conv('outline')], ['Sequence Heading', conv('sequence')]];
+  sub('File').splice(2, 0, ['Open Recent…', function () { $('#scriptTitle').click(); }], ['Rename Script…', renameProject], ['Duplicate Script…', duplicate], ['Remove Script…', function () { $('#scriptTitle').click(); toast('Tap Delete next to the script you want to remove'); }]);
+  sub('Edit').splice(2, 0, ['Move Selection Up', function () { mv(-1); }], ['Move Selection Down', function () { mv(1); }]);
+  sub('Edit').filter(function (x) { return x[0] === 'Insert'; })[0][1].push.apply(sub('Edit').filter(function (x) { return x[0] === 'Insert'; })[0][1], types.concat([['New Act', newAct], ['End Act', endAct]]));
+  sub('Format').unshift(['Line Type', types], ['Dual Dialogue', dual(true)], ['Exit Dual', dual(false)], ['Center Line', conv('center')]);
+  sub('View').push(['Typewriter Mode', function () { vw.tw = !vw.tw; save('sw.view', vw); center(); }, chk('tw')], ['Page Breaks', flip('pb'), chk('pb')], ['Page Count', flip('pc'), chk('pc')]);
+  var tools = sub('Tools'); tools.forEach(function (x) { if (x[0] === 'Rename Character…') x[1] = renameChar; });
+  M.splice(M.map(function (x) { return x[0]; }).indexOf('Tools') + 1, 0, ['Production', [
+    ['Scene Numbers', flip('sn'), chk('sn')], ['Headers & Footers…', headers], ['Watermark…', watermark], ['Separate Scene', separate],
+    ['Omit Scene', [['Entire Scene', omit], ['Revive Omitted', revive]]]]]);
+})();
+
+/* ===== Batch 4: cloud sync (Firebase Auth + Firestore over plain web requests) ===== */
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var editor = $('#editor'), DBK = 'screenwriter.v1';
+  var orig = Storage.prototype.setItem, frozen = false;
+  Storage.prototype.setItem = function (k) { if (frozen && k === DBK) return; return orig.apply(this, arguments); };
+  function get(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  var S = get('sw.cloud', { key: '', pid: '', email: '', uid: '', refresh: '', auto: true, last: 0, known: {} }), tok = { id: '', exp: 0 };
+  function saveS() { localStorage.setItem('sw.cloud', JSON.stringify(S)); }
+  function readDb() { try { return JSON.parse(localStorage.getItem(DBK)); } catch (e) { return null; } }
+  function writeDb(d) { orig.call(localStorage, DBK, JSON.stringify(d)); }
+  function toast(m) { var t = $('#toast'); t.textContent = m; t.classList.add('show'); setTimeout(function () { t.classList.remove('show'); }, 3000); }
+  function ready() { return !!(S.key && S.pid && S.refresh && S.uid); }
+  function flush() {
+    var d = readDb(); if (!d) return d;
+    var c = d.scripts.filter(function (x) { return x.id === d.currentId; })[0];
+    if (c && c.text !== editor.value) { c.text = editor.value; c.updated = Date.now(); writeDb(d); }
+    return d;
+  }
+  function pristine(s) { return S.known[s.id] === undefined && s.text.length < 900 && s.text.indexOf('Every great script starts with one bad page.') >= 0; }
+
+  /* web requests */
+  function fail(j, r) { return new Error((j && j.error && (j.error.message || j.error.status)) || ('Error ' + r.status)); }
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw fail(j, r); return j; }); });
+  }
+  function signIn(email, pw, create) {
+    return post('https://identitytoolkit.googleapis.com/v1/accounts:' + (create ? 'signUp' : 'signInWithPassword') + '?key=' + encodeURIComponent(S.key),
+      { email: email, password: pw, returnSecureToken: true }).then(function (j) {
+      if (S.uid && S.uid !== j.localId) S.known = {};
+      S.email = email; S.uid = j.localId; S.refresh = j.refreshToken; tok = { id: j.idToken, exp: Date.now() + (+j.expiresIn) * 1000 }; saveS();
+    });
+  }
+  function token() {
+    if (tok.id && tok.exp > Date.now() + 60000) return Promise.resolve(tok.id);
+    if (!S.refresh) return Promise.reject(new Error('Not signed in'));
+    return fetch('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(S.key), {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(S.refresh)
+    }).then(function (r) { return r.json().then(function (j) {
+      if (!r.ok) throw fail(j, r);
+      S.refresh = j.refresh_token; saveS(); tok = { id: j.id_token, exp: Date.now() + (+j.expires_in) * 1000 }; return tok.id;
+    }); });
+  }
+  function fs(method, path, body) {
+    return token().then(function (t) {
+      return fetch('https://firestore.googleapis.com/v1/projects/' + S.pid + '/databases/(default)/documents/users/' + S.uid + '/scripts' + path, {
+        method: method, headers: { 'Authorization': 'Bearer ' + t, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined
+      }).then(function (r) {
+        if (r.status === 404 && method === 'GET') return null;
+        return r.json().then(function (j) { if (!r.ok) throw fail(j, r); return j; });
+      });
+    });
+  }
+  function enc(s) { return { fields: { title: { stringValue: s.title || 'Untitled' }, text: { stringValue: s.text || '' }, updated: { integerValue: String(s.updated) } } }; }
+  function dec(d) { var f = d.fields || {}; return { id: d.name.split('/').pop(), title: (f.title && f.title.stringValue) || 'Untitled', text: (f.text && f.text.stringValue) || '', updated: +((f.updated && f.updated.integerValue) || 0) }; }
+  function listAll() {
+    var out = [];
+    function page(tk) {
+      return fs('GET', '?pageSize=100' + (tk ? '&pageToken=' + encodeURIComponent(tk) : '')).then(function (j) {
+        if (!j) return out; (j.documents || []).forEach(function (d) { out.push(dec(d)); });
+        return j.nextPageToken ? page(j.nextPageToken) : out;
+      });
+    }
+    return page('');
+  }
+  function push(l) { return fs('PATCH', '/' + l.id, enc(l)).then(function () { S.known[l.id] = l.updated; }); }
+
+  /* status */
+  var st = document.createElement('span'); st.id = 'swCloud'; st.title = 'Cloud sync';
+  $('#stBackup').parentNode.insertBefore(st, $('#stBackup'));
+  function ago(t) { var m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; }
+  function status(txt) { st.textContent = '☁ ' + (txt || (ready() ? (S.last ? 'synced ' + ago(S.last) : 'ready') : 'off')); }
+  status(); setInterval(function () { status(); }, 60000);
+  st.addEventListener('click', openDlg);
+  function errText(e) {
+    var m = String(e && e.message || e);
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'No internet connection. Your scripts are safe on this phone and will sync later.';
+    if (/EMAIL_EXISTS/.test(m)) return 'That email already has an account. Tap Sign in.';
+    if (/INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/.test(m)) return 'Wrong email or password.';
+    if (/WEAK_PASSWORD/.test(m)) return 'Choose a password with at least 6 characters.';
+    if (/OPERATION_NOT_ALLOWED/.test(m)) return 'Email/password sign-in is not switched on in Firebase yet (Authentication, Sign-in method).';
+    if (/API key/i.test(m)) return 'The API key looks wrong. Check it and try again.';
+    if (/PERMISSION_DENIED|insufficient permissions/i.test(m)) return 'Firestore refused access. Check that you published the rules in Firebase (Firestore Database, Rules tab).';
+    if (/NOT_FOUND|database/i.test(m)) return 'Firestore database not found. Check the Project ID and that you created the database.';
+    return m;
+  }
+
+  /* sync */
+  var busy = false;
+  function sync() {
+    if (busy || !ready()) return Promise.resolve(false);
+    busy = true; status('syncing…'); flush();
+    return listAll().then(function (remote) {
+      var d = flush(), changed = false, jobs = [];
+      if (remote.length && d.scripts.every(pristine)) { d.scripts = []; changed = true; }
+      var lm = {}, rm = {}; d.scripts.forEach(function (s) { lm[s.id] = s; }); remote.forEach(function (r) { rm[r.id] = r; });
+      remote.forEach(function (r) {
+        var l = lm[r.id], k = S.known[r.id];
+        if (!l) {
+          if (k !== undefined) { jobs.push(fs('DELETE', '/' + r.id)); delete S.known[r.id]; }
+          else { d.scripts.push({ id: r.id, title: r.title, text: r.text, updated: r.updated, snapshots: [] }); S.known[r.id] = r.updated; changed = true; }
+          return;
+        }
+        if (l.text === r.text) { S.known[r.id] = Math.max(l.updated, r.updated); return; }
+        var lc = l.updated > (k || 0), rc = r.updated > (k || 0);
+        if (rc && lc) {
+          d.scripts.push({ id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: (l.title || 'Untitled') + ' (conflict copy)', text: l.text, updated: Date.now(), snapshots: [] });
+          l.text = r.text; l.title = r.title; l.updated = r.updated; S.known[r.id] = r.updated; changed = true;
+        } else if (rc) { l.text = r.text; l.title = r.title; l.updated = r.updated; S.known[r.id] = r.updated; changed = true; }
+        else jobs.push(push(l));
+      });
+      d.scripts.slice().forEach(function (l) { if (!rm[l.id] && !pristine(l)) jobs.push(push(l)); });
+      return Promise.all(jobs).then(function () {
+        S.last = Date.now(); saveS(); busy = false;
+        if (changed) {
+          if (!d.scripts.some(function (x) { return x.id === d.currentId; })) d.currentId = d.scripts[0].id;
+          writeDb(d); frozen = true; toast('Synced. Loading the latest version…'); setTimeout(function () { location.reload(); }, 400);
+        } else status();
+        return true;
+      });
+    }).catch(function (e) { busy = false; status('sync problem'); throw e; });
+  }
+  var pt;
+  function pushCurrent() {
+    if (!ready() || busy) return;
+    var d = flush(); if (!d) return;
+    var l = d.scripts.filter(function (x) { return x.id === d.currentId; })[0];
+    if (!l || pristine(l) || l.updated <= (S.known[l.id] || 0)) return;
+    fs('GET', '/' + l.id).then(function (r) {
+      var rr = r && dec(r);
+      if (rr && rr.text !== l.text && rr.updated > (S.known[l.id] || 0)) return sync();
+      return push(l).then(function () { S.last = Date.now(); saveS(); status(); });
+    }).catch(function () { status('offline'); });
+  }
+  editor.addEventListener('input', function () { clearTimeout(pt); if (S.auto) pt = setTimeout(pushCurrent, 25000); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && S.auto) pushCurrent(); });
+  window.addEventListener('online', function () { if (S.auto) sync().catch(function () {}); });
+  if (ready() && S.auto) setTimeout(function () { sync().catch(function () {}); }, 2500);
+
+  /* dialog */
+  var dlg = document.createElement('dialog'); dlg.id = 'dlgCloud'; document.body.appendChild(dlg);
+  var msg = '', isErr = false;
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+  function draw() {
+    var h = '<form method="dialog" class="dlg-head"><h2>Cloud sync</h2><button class="icon-btn" aria-label="Close">✕</button></form><div class="dlg-body">';
+    if (msg) h += '<div class="msg' + (isErr ? ' err' : '') + '">' + esc(msg) + '</div>';
+    if (!S.key || !S.pid) {
+      h += '<p>Sync keeps your scripts in your own free Firebase account, so they are safe if you lose this phone, and you can open them on another device. Follow the setup steps I sent you, then paste these two values:</p>' +
+        '<label>API key (Web API key)</label><input type="text" id="cKey" autocomplete="off" autocapitalize="off" value="' + esc(S.key) + '">' +
+        '<label>Project ID</label><input type="text" id="cPid" autocomplete="off" autocapitalize="off" value="' + esc(S.pid) + '">' +
+        '<button class="btn primary" data-c="cfg">Save</button>';
+    } else if (!ready()) {
+      h += '<label>Email</label><input type="email" id="cMail" autocomplete="email" value="' + esc(S.email) + '"><label>Password (at least 6 characters)</label><input type="password" id="cPw" autocomplete="current-password">' +
+        '<div class="rrow"><button class="btn primary" data-c="in">Sign in</button><button class="btn" data-c="up">Create account</button></div>' +
+        '<p class="muted">First time? Tap Create account. On your other device, use Sign in with the same email and password.</p>' +
+        '<button class="btn small" data-c="chg">Change Firebase details</button>';
+    } else {
+      h += '<p>Signed in as <b>' + esc(S.email) + '</b><br><span class="muted">' + (S.last ? 'Last synced ' + ago(S.last) : 'Not synced yet') + '</span></p>' +
+        '<div class="rrow"><button class="btn primary" data-c="sync">Sync now</button><button class="btn" data-c="out">Sign out</button></div>' +
+        '<label><input type="checkbox" id="cAuto"' + (S.auto ? ' checked' : '') + '> Sync automatically (when you open the app, and about 25 seconds after you stop typing)</label>' +
+        '<p class="muted">What syncs: the text and title of every script. Snapshots and settings stay on each device. If a script was changed on two devices, the newer one wins and your other version is kept as a "conflict copy".</p>';
+    }
+    dlg.innerHTML = h + '</div>';
+  }
+  function openDlg() { msg = ''; draw(); if (!dlg.open) dlg.showModal(); }
+  function say(m, e) { msg = m; isErr = !!e; draw(); }
+  dlg.addEventListener('change', function (e) { if (e.target.id === 'cAuto') { S.auto = e.target.checked; saveS(); } });
+  dlg.addEventListener('click', function (e) {
+    var a = e.target.getAttribute && e.target.getAttribute('data-c'); if (!a) return;
+    var v = function (id) { var x = dlg.querySelector(id); return x ? x.value.trim() : ''; };
+    if (a === 'cfg') { var k = v('#cKey'), p = v('#cPid'); if (!k || !p) return say('Please fill in both.', true); S.key = k; S.pid = p; saveS(); say(''); }
+    else if (a === 'chg') { S.key = S.pid = ''; saveS(); say(''); }
+    else if (a === 'in' || a === 'up') {
+      var em = v('#cMail'), pw = dlg.querySelector('#cPw').value;
+      if (!em || !pw) return say('Enter your email and password.', true);
+      say('Working…'); signIn(em, pw, a === 'up').then(function () { say('Signed in. Syncing…'); return sync(); })
+        .then(function () { say('Done. Your scripts are synced.'); }).catch(function (x) { say(errText(x), true); });
+    } else if (a === 'sync') {
+      say('Syncing…'); sync().then(function () { say('Done. Your scripts are synced.'); }).catch(function (x) { say(errText(x), true); });
+    } else if (a === 'out') { S.refresh = ''; S.uid = ''; S.known = {}; tok = { id: '', exp: 0 }; saveS(); status(); say('Signed out. Your scripts stay on this phone.'); }
+  });
+  window.SWMENU.filter(function (x) { return x[0] === 'File'; })[0][1].splice(1, 0, ['Cloud Sync…', openDlg]);
+  var rail = $('#swDrawer .rail'), rb = document.createElement('button');
+  rb.setAttribute('data-r', 'sync'); rb.innerHTML = '<b>☁</b>Sync'; rail.appendChild(rb);
+  rail.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b && b.getAttribute('data-r') === 'sync') { e.stopPropagation(); $('#swDim').click(); setTimeout(openDlg, 60); } }, true);
 })();
