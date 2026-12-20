@@ -33,3 +33,14 @@ body.dark .card { background: #2a2f3a; color: #e6e3dc; }
 .script .rev::after { content: "*"; position: absolute; right: -0.6in; top: 0; color: #000; }
 .stgoal { cursor: pointer; }
 @media print { .script .rev { box-shadow: none; } }
+
+/* Batch 3: table read */
+#tr { position: fixed; left: 8px; right: 8px; bottom: 40px; margin: 0 auto; max-width: 540px; z-index: 40; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: 0 8px 30px rgba(0,0,0,.3); max-height: 55vh; overflow: auto; }
+#tr .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+#tr .now { font-size: 13px; min-height: 2.6em; color: var(--muted); }
+#tr .now b { color: var(--ink); }
+#tr select { padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--editor-bg); max-width: 100%; }
+#tr .vrow { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin: 4px 0; font-size: 12px; }
+#tr .vrow select { max-width: 60%; }
+.script .tr-now { background: #cfe6ff !important; box-shadow: -4px 0 0 #cfe6ff, 4px 0 0 #cfe6ff; }
+@media print { #tr { display: none !important; } }

@@ -287,3 +287,127 @@
   new MutationObserver(function () { clearTimeout(mt); mt = setTimeout(marks, 150); }).observe(preview, { childList: true });
   setTimeout(marks, 600);
 })();
+
+/* ===== Batch 3: table read (your phone's voices read the script aloud) ===== */
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var esc = Fountain.escapeHtml, editor = $('#editor'), preview = $('#preview'), synth = window.speechSynthesis;
+  var btn = document.createElement('button');
+  btn.className = 'btn'; btn.textContent = 'Read'; btn.title = 'Table read: hear the script read aloud';
+  $('#btnSnap').parentNode.insertBefore(btn, $('#btnSnap'));
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') {
+    btn.addEventListener('click', function () { alert('This browser cannot read aloud.'); });
+    return;
+  }
+  function get(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  function sid() { try { return JSON.parse(localStorage.getItem('screenwriter.v1')).currentId || 'x'; } catch (e) { return 'x'; } }
+
+  var panel = document.createElement('div'); panel.id = 'tr'; panel.hidden = true;
+  panel.innerHTML = '<div class="row"><button class="btn" id="trPrev" aria-label="Previous line">⏮</button><button class="btn primary" id="trPlay">▶ Play</button>' +
+    '<button class="btn" id="trStop" aria-label="Stop">⏹</button><button class="btn" id="trNext" aria-label="Next line">⏭</button>' +
+    '<select id="trRate" aria-label="Speed"><option value="0.8">0.8×</option><option value="1" selected>1×</option><option value="1.2">1.2×</option><option value="1.5">1.5×</option></select>' +
+    '<button class="btn" id="trVoices">Voices ▾</button><button class="btn" id="trClose" aria-label="Close">✕</button></div>' +
+    '<label class="muted"><input type="checkbox" id="trNarr" checked> Read scene headings and action too</label>' +
+    '<div class="now" id="trNow">Plays from where your cursor is.</div><div id="trVoiceList" hidden></div>';
+  document.body.appendChild(panel);
+  var q = [], qi = 0, playing = false, paused = false, tok = 0, chars = [], pitches = [1, 0.85, 1.2, 0.95, 1.1, 0.8];
+
+  function voices() {
+    var all = synth.getVoices() || [];
+    var en = all.filter(function (v) { return /^en/i.test(v.lang); });
+    return en.length ? en : all;
+  }
+  function vmap() { return get('sw.voices', {})[sid()] || {}; }
+  function voiceFor(who) {
+    var vs = voices(), m = vmap(), pick = m[who];
+    var v = vs.filter(function (x) { return x.voiceURI === pick; })[0];
+    var idx = who === '_narr' ? 0 : chars.indexOf(who) + 1;
+    return { voice: v || vs[idx % Math.max(vs.length, 1)] || null, pitch: who === '_narr' ? 1 : pitches[idx % pitches.length] };
+  }
+  function clean(s) { return Fountain.stripInline(s).replace(/\s+/g, ' ').trim(); }
+  function build() {
+    var p = Fountain.parse(editor.value), who = null, items = [], narr = $('#trNarr').checked;
+    chars = p.characters.map(function (c) { return c.name; });
+    p.elements.forEach(function (e) {
+      var t = clean(e.text || '');
+      if (e.type === 'character') who = e.name;
+      else if ((e.type === 'dialogue' || e.type === 'lyric') && t) items.push({ text: t, who: who || '_narr', line: e.line, label: who });
+      else if (narr && t && e.type === 'scene') items.push({ text: t.replace(/^INT\.?\/EXT\.?|^I\/E\.?/i, 'Interior exterior.').replace(/^INT\.?/i, 'Interior.').replace(/^EXT\.?/i, 'Exterior.').replace(/\s+-\s+/g, '. '), who: '_narr', line: e.line, label: 'Scene' });
+      else if (narr && t && (e.type === 'action' || e.type === 'centered' || e.type === 'transition')) items.push({ text: t, who: '_narr', line: e.line, label: 'Narrator' });
+    });
+    return items;
+  }
+  function chunks(s) {
+    var parts = s.match(/[^.!?]+[.!?]*\s*/g) || [s], out = [], cur = '';
+    parts.forEach(function (x) { if ((cur + x).length > 180 && cur) { out.push(cur); cur = x; } else cur += x; });
+    if (cur.trim()) out.push(cur);
+    return out;
+  }
+  function mark(line) {
+    var old = preview.querySelector('.tr-now'); if (old) old.classList.remove('tr-now');
+    var el = preview.querySelector('[data-line="' + line + '"]');
+    if (el) { el.classList.add('tr-now'); if (preview.offsetHeight) el.scrollIntoView({ block: 'center' }); }
+  }
+  function speak(i) {
+    var my = ++tok;
+    synth.cancel();
+    if (i >= q.length) { finish(); return; }
+    qi = i; var it = q[i], vf = voiceFor(it.who), parts = chunks(it.text), k = 0;
+    $('#trNow').innerHTML = '<b>' + esc(it.label || '') + '</b>: ' + esc(it.text);
+    mark(it.line);
+    (function next() {
+      if (my !== tok) return;
+      if (k >= parts.length) { speak(i + 1); return; }
+      var u = new SpeechSynthesisUtterance(parts[k++]);
+      if (vf.voice) { u.voice = vf.voice; u.lang = vf.voice.lang; }
+      u.pitch = vf.pitch; u.rate = +$('#trRate').value;
+      u.onend = next; u.onerror = function (ev) { if (ev.error !== 'canceled' && ev.error !== 'interrupted') next(); };
+      synth.speak(u);
+    })();
+  }
+  function finish() {
+    playing = false; paused = false; q = []; tok++;
+    $('#trPlay').textContent = '▶ Play'; $('#trNow').textContent = 'Finished.';
+    var old = preview.querySelector('.tr-now'); if (old) old.classList.remove('tr-now');
+  }
+  function play() {
+    if (paused && q.length) { paused = false; playing = true; $('#trPlay').textContent = '⏸ Pause'; speak(qi); return; }
+    q = build();
+    var line = editor.selectionStart >= editor.value.length - 1 ? 0 : editor.value.slice(0, editor.selectionStart).split('\n').length - 1;
+    var start = q.findIndex(function (x) { return x.line >= line; });
+    if (!q.length) { $('#trNow').textContent = 'Nothing to read yet. Write some dialogue first.'; return; }
+    playing = true; paused = false; $('#trPlay').textContent = '⏸ Pause'; speak(start < 0 ? 0 : start);
+  }
+  $('#trPlay').addEventListener('click', function () {
+    if (playing) { playing = false; paused = true; tok++; synth.cancel(); this.textContent = '▶ Resume'; }
+    else play();
+  });
+  $('#trStop').addEventListener('click', function () { tok++; synth.cancel(); finish(); $('#trNow').textContent = 'Stopped. Plays from your cursor.'; });
+  $('#trNext').addEventListener('click', function () { if (q.length) { playing = true; paused = false; $('#trPlay').textContent = '⏸ Pause'; speak(Math.min(qi + 1, q.length)); } });
+  $('#trPrev').addEventListener('click', function () { if (q.length) { playing = true; paused = false; $('#trPlay').textContent = '⏸ Pause'; speak(Math.max(qi - 1, 0)); } });
+  $('#trRate').addEventListener('change', function () { if (playing) speak(qi); });
+  $('#trNarr').addEventListener('change', function () { if (!playing) q = []; });
+  $('#trClose').addEventListener('click', function () { tok++; synth.cancel(); finish(); panel.hidden = true; });
+  btn.addEventListener('click', function () { panel.hidden = !panel.hidden; if (panel.hidden) { tok++; synth.cancel(); finish(); } });
+
+  /* voice assignment */
+  function drawVoices() {
+    var box = $('#trVoiceList'), vs = voices(), m = vmap();
+    chars = Fountain.parse(editor.value).characters.map(function (c) { return c.name; });
+    if (!vs.length) { box.innerHTML = '<p class="muted">No voices found on this phone. Install a text-to-speech voice in Android settings.</p>'; return; }
+    box.innerHTML = ['_narr'].concat(chars).map(function (n) {
+      var cur = voiceFor(n).voice;
+      return '<div class="vrow"><span>' + (n === '_narr' ? 'Narrator' : esc(n)) + '</span><select data-who="' + esc(n) + '">' +
+        vs.map(function (v) { return '<option value="' + esc(v.voiceURI) + '"' + (cur && cur.voiceURI === v.voiceURI ? ' selected' : '') + '>' + esc(v.name + ' (' + v.lang + ')') + '</option>'; }).join('') + '</select></div>';
+    }).join('');
+  }
+  $('#trVoices').addEventListener('click', function () { var b = $('#trVoiceList'); b.hidden = !b.hidden; if (!b.hidden) drawVoices(); });
+  $('#trVoiceList').addEventListener('change', function (e) {
+    var s = e.target.closest('select'); if (!s) return;
+    var all = get('sw.voices', {}), id = sid(); all[id] = all[id] || {}; all[id][s.getAttribute('data-who')] = s.value;
+    try { localStorage.setItem('sw.voices', JSON.stringify(all)); } catch (x) {}
+    if (playing) speak(qi);
+  });
+  if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = function () { if (!$('#trVoiceList').hidden) drawVoices(); };
+})();
