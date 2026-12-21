@@ -240,11 +240,12 @@
         '</div></div></section>');
     }
     out.push('<section class="script">');
-    var els = parsed.elements, i = 0;
+    var els = parsed.elements, i = 0, lastSpk = null;
     while (i < els.length) {
       var e = els[i], d = ' data-line="' + e.line + '"';
       switch (e.type) {
         case 'scene':
+          lastSpk = null;
           out.push('<h2 class="scene"' + d + '>' +
             (opts.sceneNumbers !== false ? '<span class="sn l">' + escapeHtml(e.number) + '</span>' : '') +
             inline(e.text, opts) +
@@ -261,7 +262,10 @@
           if (opts.outline) out.push('<p class="synopsis"' + d + '>' + inline(e.text, opts) + '</p>');
           i++; break;
         case 'character':
-          var block = ['<div class="dialogue-block"><p class="character"' + d + '>' + inline(e.text, opts) + '</p>'];
+          var cue = inline(e.text, opts);
+          if (opts.contd !== false && !e.dual && e.name === lastSpk && !/CONT.?D/i.test(e.text)) cue += " (CONT'D)";
+          lastSpk = e.name;
+          var block = ['<div class="dialogue-block"><p class="character"' + d + '>' + cue + '</p>'];
           i++;
           while (i < els.length && /^(dialogue|parenthetical|lyric)$/.test(els[i].type)) {
             var x = els[i], dd = ' data-line="' + x.line + '"';
