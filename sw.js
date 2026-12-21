@@ -1,5 +1,6 @@
-/* Offline cache. Bump VERSION when you deploy a change you want everyone to pick up immediately. */
-var VERSION = 'screenwriter-v3';
+/* Offline cache. Opens instantly from the saved copy, then quietly fetches updates in the background.
+   Bump VERSION when you deploy a change. New files take effect the second time you open the app. */
+var VERSION = 'screenwriter-v4';
 var ASSETS = ['./', 'index.html', 'style.css', 'fountain.js', 'app.js', 'extras.js', 'extras.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -12,14 +13,16 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 
-// Network first (so edits you deploy show up), falling back to the cache when offline.
+// Stale-while-revalidate: answer from the cache at once, refresh the cache from the network behind the scenes.
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request).then(function (res) {
-      var copy = res.clone();
-      caches.open(VERSION).then(function (c) { c.put(e.request, copy); });
-      return res;
-    }).catch(function () { return caches.match(e.request).then(function (m) { return m || caches.match('index.html'); }); })
-  );
+  e.respondWith(caches.open(VERSION).then(function (cache) {
+    return cache.match(e.request, { ignoreSearch: true }).then(function (cached) {
+      var net = fetch(e.request).then(function (res) {
+        if (res && res.ok) cache.put(e.request, res.clone());
+        return res;
+      }).catch(function () { return cached || cache.match('index.html'); });
+      return cached || net;
+    });
+  }));
 });

@@ -783,7 +783,7 @@
   editor.addEventListener('input', function () { clearTimeout(pt); if (S.auto) pt = setTimeout(pushCurrent, 25000); });
   document.addEventListener('visibilitychange', function () { if (document.hidden && S.auto) pushCurrent(); });
   window.addEventListener('online', function () { if (S.auto) sync().catch(function () {}); });
-  if (ready() && S.auto) setTimeout(function () { sync().catch(function () {}); }, 2500);
+  if (ready() && S.auto) setTimeout(function () { sync().catch(function () {}); }, 8000);
 
   /* dialog */
   var dlg = document.createElement('dialog'); dlg.id = 'dlgCloud'; document.body.appendChild(dlg);
@@ -967,18 +967,21 @@
   }
 
   var timer;
-  function schedule() { clearTimeout(timer); timer = setTimeout(run, Math.min(1200, 120 + editor.value.length / 150)); }
+  var dur = 0;
+  function schedule() { clearTimeout(timer); timer = setTimeout(run, Math.min(3000, Math.max(120 + editor.value.length / 150, dur * 4))); }
   function run() {
     var sc = preview.querySelector('.script'); if (!sc) return;
+    var t0 = performance.now();
     meas.innerHTML = '<section class="script">' + sc.innerHTML + '</section>';
     var r = paginate(meas.firstChild);
     sc.innerHTML = meas.firstChild.innerHTML; meas.innerHTML = '';
     pages = r.pages; window.SWPAGES = r;
     var st = $('#stPages'); if (st) st.textContent = r.count + (r.count === 1 ? ' page' : ' pages');
     place(); preview.dispatchEvent(new Event('swpaginated'));
+    dur = performance.now() - t0;
   }
   new MutationObserver(schedule).observe(preview, { childList: true });
-  setTimeout(run, 500);
+  (window.requestIdleCallback || function (f) { setTimeout(f, 1500); })(run, { timeout: 4000 });
 
   /* ---- page markers inside the editor ---- */
   var ov = document.createElement('div'); ov.id = 'pgOverlay'; ov.innerHTML = '<div class="inner"></div>'; pane.appendChild(ov);
